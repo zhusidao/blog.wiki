@@ -3,4 +3,4 @@
 ## 线程生命周期
 ![](images/ThreadLife.png)
 ## jvm内存模型
-![](images/jvmmodel.png)
+![](images/jvmmodel.jpeg)
