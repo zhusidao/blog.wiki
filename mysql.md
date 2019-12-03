@@ -30,39 +30,39 @@ SERIALIZABLE是最高的隔离级别。它通过强制事务串行执行，避�
 5.唯一索引上的范围查询会访问到不满足条件的第一个值为止
 案例数据
 
-id(主键)  c（普通索引） d（无索引）
-5   5   5
-10  10  10
-15  15  15
-20  20  20
-25  25  25
+id(主键) | c（普通索引） |  d（无索引）  
+-|-|-
+5 | 5 | 5 |
+10 | 10 | 10 |
+15 | 15 | 15 |
+20 | 20 | 20 |
+25 | 25 | 25 |
 以上数据为了解决幻读问题，更新的时候不只是对上述的五条数据增加行锁，还对于中间的取值范围增加了6间隙锁，（-∞，5]（5，10]（10，15]（15，20]（20，25]（25，+supernum] （其中supernum是数据库维护的最大的值。为了保证间隙锁都是左开右闭原则。）
 
 案例一：间隙锁简单案例
-步骤  事务A 事务B
-1   begin;
-select * from t where id = 11 for update;   -
-2   -   insert into user value(12,12,12)
 
-3   commit; -
+步骤 | 事务A |  事务B
+-|-|-
+1 | begin;
+select * from t where id = 11 for update; | - |
+2 | - |    insert into user value(12,12,12)
+\color{red}{blocked} |
+3 | commit; |  - |
 当有如下事务A和事务B时，事务A会对数据库表增加（10，15]这个区间锁，这时insert id = 12 的数据的时候就会因为区间锁（10，15]而被锁住无法执行。
 
 案例二： 间隙锁死锁问题
-步骤  事务A 事务B
-1   begin;
-select * from t where id = 9 for update;    -
-2   -   begin;
-select * from t where id = 6 for update;
-3   -   insert into user value(7,7,7)
-
-4   insert into user value(7,7,7)
-    -
+步骤 | 事务A |  事务B
+-|-|-
+1 | begin;
+select * from t where id = 9 for update; | - |
+2 | - |    begin;
+select * from t where id = 6 for update; |
+3 | - | insert into user value(7,7,7)
+\color{red}{blocked} |
+4 | insert into user value(7,7,7)
+\color{red}{blocked} | - |
 不同于写锁相互之间是互斥的原则，间隙锁之间不是互斥的，如果一个事务A获取到了（5,10]之间的间隙锁，另一个事务B也可以获取到（5,10]之间的间隙锁。这时就可能会发生死锁问题，如下案例。
 事务A获取到（5,10]之间的间隙锁不允许其他的DDL操作，在事务提交，间隙锁释放之前，事务B也获取到了间隙锁（5,10]，这时两个事务就处于死锁状态
-
-
-
-
 
 ## 索引使用
 1.独立的列
