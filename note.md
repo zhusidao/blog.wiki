@@ -4,3 +4,6 @@
 ![](images/ThreadLife.png)
 ## jvm内存模型
 ![](images/jvmmodel.jpeg)
+
+## 测试
+![](images/test1.jpg)
