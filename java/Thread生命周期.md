@@ -11,4 +11,4 @@
 销毁：如果线程正常执行完毕后或线程被提前强制性的终止或出现异常导致结束，那么线程就要被销毁，释放资源;
 
 完整的生命周期图如下：
-![](images/threadlifecycle.png)
+![生命周期](images/threadlifecycle.png)
