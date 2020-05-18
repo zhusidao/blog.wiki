@@ -1,5 +1,5 @@
 ##排序算法
-参考博客: https://blog.csdn.net/zhangshk_/article/details/82911093
+参考博客: https://www.cnblogs.com/onepixel/p/7674659.html
 ## 快速排序
 快速排序参考博客: https://www.jianshu.com/p/7631d95fdb0b
 
