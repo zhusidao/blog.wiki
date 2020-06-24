@@ -635,6 +635,7 @@ register相关方法
     }
 ````
 
+spring.factories是core
 ````java
 org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
 org.springframework.cloud.netflix.eureka.config.EurekaClientConfigServerAutoConfiguration,\
@@ -983,7 +984,6 @@ contextInitialized()方法
         return count;
     }
 ````
-
 
 ````java
     public void register(InstanceInfo registrant, int leaseDuration, boolean isReplication) {
@@ -1363,3 +1363,5 @@ openForTraffic剔除
 
 参考博客
 https://www.cnblogs.com/nijunyang/p/10745730.html
+
+https://www.cnblogs.com/nijunyang/p/10805759.html
