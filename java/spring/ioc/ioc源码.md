@@ -1,6 +1,10 @@
 
 
-首先附上启动demo，这里是通过配置类的方式编写的demo，所以源码分析也是基于AnnotationConfigApplicationContext进行， 这里用的是spring5+的版本。
+# ioc源码解第一篇
+
+## Demo
+
+话不多说，首先附上启动demo，这里是通过配置类的方式编写的demo，所以源码分析也是基于AnnotationConfigApplicationContext进行， 这里用的是spring5+的版本。
 
 ```java
 public class SpringMain {
@@ -26,18 +30,6 @@ public class SpringMain {
 public AnnotationConfigApplicationContext(Class<?>... componentClasses) {
    // 初始化上下文环境
    // 初始化注解bean定义解析器和类路径bean定义扫描器
-   this();
-   register(componentClasses);
-   refresh();
-}
-```
-
-
-
-
-
-```java
-public AnnotationConfigApplicationContext(Class<?>... componentClasses) {
    this();
    register(componentClasses);
    refresh();
@@ -236,8 +228,8 @@ public void registerBeanDefinition(String beanName, BeanDefinition beanDefinitio
 
 > 分析:
 >
-> 注册前的最后一次校验,这里的校验不同于之前的XML文件校验, 主要是对于AbstracBeanDefinition属性中的methodOverrides校验, 校验methodOverrides是否与工厂方法并存或者methodOverrides对应的方法不存在
-> 判断该beanName是否已经注册; 如果beanName已经注册过: 根据不同的设置进行处理(是否允许覆盖, 如果不允许,则抛出异常; 允许的话, 则进行注册)
+> 注册前的最后一次校验,这里的校验不同于之前的XML文件校验, 主要是对于AbstracBeanDefinition属性中的methodOverrides校验, 校验methodOverrides是否与工厂方法并存或者methodOverrides对应的方法不存在；
+> 判断该beanName是否已经注册; 如果beanName已经注册过: 根据不同的设置进行处理(是否允许覆盖, 如果不允许,则抛出异常; 允许的话, 则进行注册)；
 > 如果beanName没有被注册过; 则开始检查这个工厂的bean创建阶段是否已经开始，即是否有任何bean被标记为同时创建。如果bean工厂的bean创建已经开始,  那么就不能在beanDefinitionNames集合中添加beanName;  因为创建bean时,  会迭代beanDefinitionNames集合,  获取beanName， 获取BeanDefinition创建bean实例;  一旦开始迭代, 则不允许在向该list集合中插入元素,  但是beanDefinitionMap集合可以,  因为beanDefinitionMap集合并没有被迭代,  而是通过beanName获取BeanDefinition信息;
 > 如果该bean定义已经注册, 并且为单例, 则进行重置
 
@@ -514,6 +506,7 @@ public void refresh() throws BeansException, IllegalStateException {
          postProcessBeanFactory(beanFactory);
 
          // Invoke factory processors registered as beans in the context.
+        // 注解模式是使用AnnotationConfigApplicationContext来初始化环境(该方法是解析注册bean的重要入口)
          invokeBeanFactoryPostProcessors(beanFactory);
 
          // Register bean processors that intercept bean creation.
@@ -769,13 +762,14 @@ public static void invokeBeanFactoryPostProcessors(
 
    // Invoke BeanDefinitionRegistryPostProcessors first, if any.
    // 定一个Set来标示已经被处理的bean的名称（这里的所有的bean都是实现了BeanDefinitionRegistryPostProcessor或
-   // BeanFactoryPostProcessor接口），后面在获取实现了BeanFactoryPostProcessor的bean的时候会用该参数排除
+   // BeanFactoryPostProcessor接口），该参数将会用在：获取实现了BeanFactoryPostProcessord bean的时候会用该参数排除
    // BeanDefinitionRegistryPostProcessor类型的bean
    Set<String> processedBeans = new HashSet<>();
    // 判断是否实现了BeanDefinitionRegistry接口
    if (beanFactory instanceof BeanDefinitionRegistry) {
       BeanDefinitionRegistry registry = (BeanDefinitionRegistry) beanFactory;
       /*
+       * 首先会处理入参中的beanFactoryPostProcessors；
        * beanFactoryPostProcessors参数中可能有的实现了BeanFactoryPostProcessor或BeanDefinitionRegistryPostProcessor
        * 1.定义两个类型的集合变量
        * 2.循环逻辑就是为了把这种区分开来并放入不同的集合，如果是BeanDefinitionRegistryPostProcessor类型的参数，就先执行      				* postProcessBeanDefinitionRegistry()方法，并添加到registryProcessors中，后面统一进行执行
@@ -812,7 +806,7 @@ public static void invokeBeanFactoryPostProcessors(
 
       // First, invoke the BeanDefinitionRegistryPostProcessors that implement PriorityOrdered.
       // 首先执行实现了PriorityOrdered接口的BeanDefinitionRegistryPostProcessor
-      // 注解的话这里会有一个org.springframework.context.annotation.internalConfigurationAnnotationProcessor（可以回顾最开始的时候添加的几个bean）
+      // 这里会有一个org.springframework.context.annotation.internalConfigurationAnnotationProcessor（可以回顾最开始的时候添加的几个bean）---重点关注
       String[] postProcessorNames =
             beanFactory.getBeanNamesForType(BeanDefinitionRegistryPostProcessor.class, true, false);
       for (String ppName : postProcessorNames) {
@@ -972,7 +966,7 @@ private static void invokeBeanDefinitionRegistryPostProcessors(Collection<? exte
 }
 ```
 
-ConfigurationClassPostProcessor#postProcessBeanDefinitionRegistry
+ConfigurationClassPostProcessor#postProcessBeanDefinitionRegistry这里就正式开始介绍整个Bean注册的顺序了
 
 ```java
 /**
@@ -1075,6 +1069,7 @@ public void processConfigBeanDefinitions(BeanDefinitionRegistry registry) {
    do {
       // 到这里已经完成所有bean的解析，以及部分bean的注册工作
       parser.parse(candidates);
+      // 进行
       parser.validate();
 
       Set<ConfigurationClass> configClasses = new LinkedHashSet<>(parser.getConfigurationClasses());
@@ -1088,8 +1083,12 @@ public void processConfigBeanDefinitions(BeanDefinitionRegistry registry) {
       }
       this.reader.loadBeanDefinitions(configClasses);
       alreadyParsed.addAll(configClasses);
-
+      // 对candidates进行clear()
       candidates.clear();
+      /**
+       * candidateNames是我们最开始的几个bean，即一些系统最开始加载的几个bean，还包括一个配置主类internalCommonAnnotationProcessor、internalEventListenerProcessor、internalEventListenerFactory、internalConfigurationAnnotationProcessor、internalAutowiredAnnotationProcessor、helloConfiguration
+       * 而registry.getBeanDefinitionNames()所得到的bean就是所有已经注册过了的
+       */
       if (registry.getBeanDefinitionCount() > candidateNames.length) {
          String[] newCandidateNames = registry.getBeanDefinitionNames();
          Set<String> oldCandidateNames = new HashSet<>(Arrays.asList(candidateNames));
@@ -1266,8 +1265,9 @@ protected void processConfigurationClass(ConfigurationClass configClass, Predica
    // Recursively process the configuration class and its superclass hierarchy.
    // 递归处理配置类及其超类层次结构
    SourceClass sourceClass = asSourceClass(configClass, filter);
+   // 先处理当前类，然后循环对父类进行处理
    do {
-      // 处理配置类
+      // 处理配置类，返回值为父类
       sourceClass = doProcessConfigurationClass(configClass, sourceClass, filter);
    }
    while (sourceClass != null);
@@ -1316,7 +1316,6 @@ protected final SourceClass doProcessConfigurationClass(
          // The config class is annotated with @ComponentScan -> perform the scan immediately
          // 如果这个配置类是加了@ComponentScan注解的, 则立刻执行扫描工作
          /*
-          *  scannedBeanDefinitions存储扫描出来的BeanDefinition信息
           *  对@ComponentScan中配置的包路径信息进行扫描, 并注册扫描出来的BeanDefinition, 最后将所有扫描出来的BeanDefinition信息返回
           */
          Set<BeanDefinitionHolder> scannedBeanDefinitions =
@@ -1327,8 +1326,10 @@ protected final SourceClass doProcessConfigurationClass(
             if (bdCand == null) {
                bdCand = holder.getBeanDefinition();
             }
-            // 如果是配置类， 
+            // 判断是否是配置类
+            // 这里的判断和ClassPathScanningCandidateComponentProvider.findCandidateComponents(basePackage)中的判断有点不太一样
             if (ConfigurationClassUtils.checkConfigurationClassCandidate(bdCand, this.metadataReaderFactory)) {
+               // 进行配置类的
                parse(bdCand.getBeanClassName(), holder.getBeanName());
             }
          }
@@ -1351,7 +1352,8 @@ protected final SourceClass doProcessConfigurationClass(
          configClass.addImportedResource(resolvedResource, readerClass);
       }
    }
-   // 解析接口上带有注解Bean的方法
+   // 解析接口上带有注解Bean的方法，这里获取当前类上面的@Bean方法以及实现接口上面的@Bean方法
+   // 注意: 所继承的类的@Bean方法这里是无法获取的
    // Process individual @Bean methods
    Set<MethodMetadata> beanMethods = retrieveBeanMethodMetadata(sourceClass);
    for (MethodMetadata methodMetadata : beanMethods) {
@@ -1359,10 +1361,12 @@ protected final SourceClass doProcessConfigurationClass(
    }
 
    // Process default methods on interfaces
+   // 处理接口上面default且带有@Bean的方法（addBeanMethod）
+   // 这里只处理该类实现的接口！
    processInterfaces(configClass, sourceClass);
 
    // Process superclass, if any
-   // 如果有父类，就先解析父类
+   // 如果有父类就返回
    if (sourceClass.getMetadata().hasSuperClass()) {
       String superclass = sourceClass.getMetadata().getSuperClassName();
       if (superclass != null && !superclass.startsWith("java") &&
@@ -1405,6 +1409,7 @@ private void processMemberClasses(ConfigurationClass configClass, SourceClass so
       // 排序
       OrderComparator.sort(candidates);
       for (SourceClass candidate : candidates) {
+         // importStack不包含
          if (this.importStack.contains(configClass)) {
             this.problemReporter.error(new CircularImportProblem(configClass, this.importStack));
          }
@@ -1573,8 +1578,7 @@ private Set<BeanDefinition> scanCandidateComponents(String basePackage) {
          if (resource.isReadable()) {
             try {
                MetadataReader metadataReader = getMetadataReaderFactory().getMetadataReader(resource);
-               // 判断是否带有@Controller @Service @Configuration @Repository @Component的注解
-               // 只有带这些注解的类才会被添加到candidates最后才会进行注册
+               // 判断是否为组件候选者
                if (isCandidateComponent(metadataReader)) {
                   ScannedGenericBeanDefinition sbd = new ScannedGenericBeanDefinition(metadataReader);
                   sbd.setSource(resource);
@@ -1621,7 +1625,8 @@ ClassPathScanningCandidateComponentProvider#isCandidateComponent
 
 ```java
 /**
- * 这里一段逻辑就是判断是否是@Component类型的组件（@Controller @Service @Configuration @Repository @Component）
+ * 默认判断是否是@Component类型的组件（@Controller @Service @Configuration @Repository @Component）
+ * 如果有指定includeFilters这里也会被当为组件返回true
  */
 protected boolean isCandidateComponent(MetadataReader metadataReader) throws IOException {
    for (TypeFilter tf : this.excludeFilters) {
@@ -1630,7 +1635,9 @@ protected boolean isCandidateComponent(MetadataReader metadataReader) throws IOE
       }
    }
    /*
-    * 在前面初始化过程就其实就已经把@Component注解给add进去了
+    * 在前面初始化过程就其实就已经把@Component注解给add进去了，当然也可以自己在添加TypeFilter
+    * 指定特定类型new AssignableTypeFilter(HelloService.class);
+    * 指定特定注解new AnnotationTypeFilter(Mapper.class)
     * <code>
     	protected void registerDefaultFilters() {
 		this.includeFilters.add(new AnnotationTypeFilter(Component.class));
@@ -1800,6 +1807,289 @@ private static void invokeAwareMethods(Object parserStrategyBean, Environment en
    }
 }
 ```
+
+> 总结：整个processConfigurationClass方法
+>
+> a）该方法首先判断是否有Component注解。如果有，则调用processMemberClasses方法。
+>
+> b）接着处理PropertySource 注解配置
+>
+> Process any `@PropertySource` annotations
+>
+> c）接着处理ComponentScan注解
+>
+> Process any `@ComponentScan` annotations
+>
+> d）、接着处理Import注解。可以通过Import导入相应的类
+> Process any `@Import` annotations
+>
+> e）、接着处理ImportResource注解。
+> Process any `@ImportResource` annotations
+>
+> f）、接着处理Bean方法。
+> Process individual `@Bean` methods
+>
+> g）、接着处理默认方法
+> Process `default` methods on interfaces
+>
+> h）、接着处理父类。
+> Process superclass, `if` any
+
+
+
+再回到processConfigBeanDefinitions()方法，接下来就是ConfigurationClassParser#validate方法了
+
+```java
+public void validate(ProblemReporter problemReporter) {
+   // A configuration class may not be final (CGLIB limitation) unless it declares proxyBeanMethods=false
+   // 一个带有@configuration配置类不应该被final修饰（CGLIB的限制），除非它被声明为proxyBeanMethods=false
+   Map<String, Object> attributes = this.metadata.getAnnotationAttributes(Configuration.class.getName());
+   if (attributes != null && (Boolean) attributes.get("proxyBeanMethods")) {
+      // 判断是否为final类
+      if (this.metadata.isFinal()) {
+         problemReporter.error(new FinalConfigurationProblem());
+      }
+      for (BeanMethod beanMethod : this.beanMethods) {
+         beanMethod.validate(problemReporter);
+      }
+   }
+}
+```
+
+> 该方法校验一个带有@configuration配置类不应该被final修饰（CGLIB的限制），除非它被声明为proxyBeanMethods=false。如果该配置类中的方法没有被static修饰，那就不能被final or private修饰，否则加入到problemReporter
+
+BeanMethod#validate
+
+```java
+public void validate(ProblemReporter problemReporter) {
+   // 带有@Bean静态方法没有限制->直接返回
+   if (getMetadata().isStatic()) {
+      // static @Bean methods have no constraints to validate -> return immediately
+      return;
+   }
+   // 判断该类是包含Configuration.class注解
+   if (this.configurationClass.getMetadata().isAnnotated(Configuration.class.getName())) {
+      // 如果该方法不能被覆盖（没有标记为static，被final or private修饰）
+      if (!getMetadata().isOverridable()) {
+         // instance @Bean methods within @Configuration classes must be overridable to accommodate CGLIB
+         problemReporter.error(new NonOverridableMethodError());
+      }
+   }
+}
+```
+
+接着看加载@Bean定义ConfigurationClassBeanDefinitionReader#loadBeanDefinitions
+
+```java
+public void loadBeanDefinitions(Set<ConfigurationClass> configurationModel) {
+   TrackedConditionEvaluator trackedConditionEvaluator = new TrackedConditionEvaluator();
+   for (ConfigurationClass configClass : configurationModel) {
+      loadBeanDefinitionsForConfigurationClass(configClass, trackedConditionEvaluator);
+   }
+}
+```
+
+ConfigurationClassBeanDefinitionReader#loadBeanDefinitionsForConfigurationClass
+
+```java
+/**
+ * 这里还是对配置类进行注册，分为下面几种:
+ * 1.@Import或者内部配置类
+ * 2.@Bean注解上面的方法进行注册
+ * 3.@ImportResource注解导入的xml配置bean
+ * 
+ * loadBeanDefinitionsFromRegistrars()是对实现了BeanDefinitionsFromRegistrars的registerBeanDefinitions方法进行执行
+ */
+private void loadBeanDefinitionsForConfigurationClass(
+      ConfigurationClass configClass, TrackedConditionEvaluator trackedConditionEvaluator) {
+
+   if (trackedConditionEvaluator.shouldSkip(configClass)) {
+      String beanName = configClass.getBeanName();
+      if (StringUtils.hasLength(beanName) && this.registry.containsBeanDefinition(beanName)) {
+         this.registry.removeBeanDefinition(beanName);
+      }
+      this.importRegistry.removeImportingClass(configClass.getMetadata().getClassName());
+      return;
+   }
+	 /**
+	  * 该配置类是否是经由@Import注册或注册由于被嵌套（当然该内部类也要求是配置类）在另一个配置类内
+	  */
+   if (configClass.isImported()) {
+      registerBeanDefinitionForImportedConfigurationClass(configClass);
+   }
+   // 处理该类上面的@Bean方法
+   for (BeanMethod beanMethod : configClass.getBeanMethods()) {
+      loadBeanDefinitionsForBeanMethod(beanMethod);
+   }
+	 // 加载当前ConfigurationClass中@ImportResource引入的xml文件中的Bean定义
+   loadBeanDefinitionsFromImportedResources(configClass.getImportedResources());
+   // 取出实现了ImportBeanDefinitionRegistrar接口的类，执行其registerBeanDefinitions方法。
+   // 注册相应的BeanDefinition到仓库中
+   loadBeanDefinitionsFromRegistrars(configClass.getImportBeanDefinitionRegistrars());
+}
+```
+
+ConfigurationClassBeanDefinitionReader#registerBeanDefinitionForImportedConfigurationClass进行import注解上面的类、内部类上的bean注册
+
+```java
+private void registerBeanDefinitionForImportedConfigurationClass(ConfigurationClass configClass) {
+   AnnotationMetadata metadata = configClass.getMetadata();
+   AnnotatedGenericBeanDefinition configBeanDef = new AnnotatedGenericBeanDefinition(metadata);
+	 // 处理@Scope
+   ScopeMetadata scopeMetadata = scopeMetadataResolver.resolveScopeMetadata(configBeanDef);
+   configBeanDef.setScope(scopeMetadata.getScopeName());
+   // 产生Bean名称
+   String configBeanName = this.importBeanNameGenerator.generateBeanName(configBeanDef, this.registry);
+   // 处理一些通用的注解属性Lazy、Primary、DependsOn、Role、Description
+   AnnotationConfigUtils.processCommonDefinitionAnnotations(configBeanDef, metadata);
+   
+   BeanDefinitionHolder definitionHolder = new BeanDefinitionHolder(configBeanDef, configBeanName);
+   // 应用@Scope代理模式
+   definitionHolder = AnnotationConfigUtils.applyScopedProxyMode(scopeMetadata, definitionHolder, this.registry);
+   // Bean注册--这里其实就是调用之前的注册bean方法
+   this.registry.registerBeanDefinition(definitionHolder.getBeanName(), definitionHolder.getBeanDefinition());
+   configClass.setBeanName(configBeanName);
+
+   if (logger.isTraceEnabled()) {
+      logger.trace("Registered bean definition for imported class '" + configBeanName + "'");
+   }
+}
+```
+
+ConfigurationClassBeanDefinitionReader#loadBeanDefinitionsForBeanMethod进行带有@Bean注解的方法的bean进行注册
+
+```java
+private void loadBeanDefinitionsForBeanMethod(BeanMethod beanMethod) {
+   ConfigurationClass configClass = beanMethod.getConfigurationClass();
+   MethodMetadata metadata = beanMethod.getMetadata();
+   String methodName = metadata.getMethodName();
+
+   // Do we need to mark the bean as skipped by its condition?
+   if (this.conditionEvaluator.shouldSkip(metadata, ConfigurationPhase.REGISTER_BEAN)) {
+      configClass.skippedBeanMethods.add(methodName);
+      return;
+   }
+   if (configClass.skippedBeanMethods.contains(methodName)) {
+      return;
+   }
+   // 获取元数据上面的@Bean注解
+   AnnotationAttributes bean = AnnotationConfigUtils.attributesFor(metadata, Bean.class);
+   Assert.state(bean != null, "No @Bean annotation attributes");
+
+   // Consider name and any aliases
+   List<String> names = new ArrayList<>(Arrays.asList(bean.getStringArray("name")));
+   String beanName = (!names.isEmpty() ? names.remove(0) : methodName);
+
+   // Register aliases even when overridden
+   // 注册别名
+   for (String alias : names) {
+      this.registry.registerAlias(beanName, alias);
+   }
+
+   // Has this effectively been overridden before (e.g. via XML)?
+   if (isOverriddenByExistingDefinition(beanMethod, beanName)) {
+      if (beanName.equals(beanMethod.getConfigurationClass().getBeanName())) {
+         throw new BeanDefinitionStoreException(beanMethod.getConfigurationClass().getResource().getDescription(),
+               beanName, "Bean name derived from @Bean method '" + beanMethod.getMetadata().getMethodName() +
+               "' clashes with bean name for containing configuration class; please make those names unique!");
+      }
+      return;
+   }
+
+   ConfigurationClassBeanDefinition beanDef = new ConfigurationClassBeanDefinition(configClass, metadata);
+   beanDef.setSource(this.sourceExtractor.extractSource(metadata, configClass.getResource()));
+	 // 如果是静态
+   if (metadata.isStatic()) {
+      // static @Bean method
+      if (configClass.getMetadata() instanceof StandardAnnotationMetadata) {
+         beanDef.setBeanClass(((StandardAnnotationMetadata) configClass.getMetadata()).getIntrospectedClass());
+      }
+      else {
+         beanDef.setBeanClassName(configClass.getMetadata().getClassName());
+      }
+      beanDef.setUniqueFactoryMethodName(methodName);
+   }
+   else {
+      // instance @Bean method
+      beanDef.setFactoryBeanName(configClass.getBeanName());
+      beanDef.setUniqueFactoryMethodName(methodName);
+   }
+
+   if (metadata instanceof StandardMethodMetadata) {
+      beanDef.setResolvedFactoryMethod(((StandardMethodMetadata) metadata).getIntrospectedMethod());
+   }
+
+   beanDef.setAutowireMode(AbstractBeanDefinition.AUTOWIRE_CONSTRUCTOR);
+   beanDef.setAttribute(org.springframework.beans.factory.annotation.RequiredAnnotationBeanPostProcessor.
+         SKIP_REQUIRED_CHECK_ATTRIBUTE, Boolean.TRUE);
+
+   AnnotationConfigUtils.processCommonDefinitionAnnotations(beanDef, metadata);
+	 // 获取Bean上面的autowire
+   Autowire autowire = bean.getEnum("autowire");
+   if (autowire.isAutowire()) {
+      beanDef.setAutowireMode(autowire.value());
+   }
+   // 获取Bean上面的autowireCandidate
+   boolean autowireCandidate = bean.getBoolean("autowireCandidate");
+   if (!autowireCandidate) {
+      beanDef.setAutowireCandidate(false);
+   }
+   // 获取Bean上面的initMethod
+   String initMethodName = bean.getString("initMethod");
+   if (StringUtils.hasText(initMethodName)) {
+      beanDef.setInitMethodName(initMethodName);
+   }
+	 // 获取Bean上面的destroyMethod
+   String destroyMethodName = bean.getString("destroyMethod");
+   beanDef.setDestroyMethodName(destroyMethodName);
+
+   // Consider scoping
+   // 处理@scope
+   ScopedProxyMode proxyMode = ScopedProxyMode.NO;
+   AnnotationAttributes attributes = AnnotationConfigUtils.attributesFor(metadata, Scope.class);
+   if (attributes != null) {
+      beanDef.setScope(attributes.getString("value"));
+      proxyMode = attributes.getEnum("proxyMode");
+      // 处理proxyMode
+      if (proxyMode == ScopedProxyMode.DEFAULT) {
+         proxyMode = ScopedProxyMode.NO;
+      }
+   }
+
+   // Replace the original bean definition with the target one, if necessary
+   BeanDefinition beanDefToRegister = beanDef;
+   if (proxyMode != ScopedProxyMode.NO) {
+      BeanDefinitionHolder proxyDef = ScopedProxyCreator.createScopedProxy(
+            new BeanDefinitionHolder(beanDef, beanName), this.registry,
+            proxyMode == ScopedProxyMode.TARGET_CLASS);
+      beanDefToRegister = new ConfigurationClassBeanDefinition(
+            (RootBeanDefinition) proxyDef.getBeanDefinition(), configClass, metadata);
+   }
+
+   if (logger.isTraceEnabled()) {
+      logger.trace(String.format("Registering bean definition for @Bean method %s.%s()",
+            configClass.getMetadata().getClassName(), beanName));
+   }
+   // 进行@Bean注册
+   this.registry.registerBeanDefinition(beanName, beanDefToRegister);
+}
+```
+
+ConfigurationClassBeanDefinitionReader#loadBeanDefinitionsFromRegistrars
+
+```java
+/**
+ * 对registerBeanDefinitions()进行执行
+ */
+private void loadBeanDefinitionsFromRegistrars(Map<ImportBeanDefinitionRegistrar, AnnotationMetadata> registrars) {
+   registrars.forEach((registrar, metadata) ->
+         registrar.registerBeanDefinitions(metadata, this.registry, this.importBeanNameGenerator));
+}
+```
+
+
+
+
 
 
 
