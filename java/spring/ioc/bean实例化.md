@@ -2838,6 +2838,6 @@ private void processBean(final String beanName, final Class<?> targetType) {
 }
 ```
 
-扫描
 
-下一篇我们接着bean执行构造器初始化之后的属性值的自动注入
+
+[下一篇](https://github.com/zhusidao/zhusidao.github.io/wiki/bean%E5%B1%9E%E6%80%A7%E8%B5%8B%E5%80%BC)将开启bean的下一个阶段->bean的属性赋值
