@@ -1250,7 +1250,7 @@ public static boolean checkConfigurationClassCandidate(
    if (config != null && !Boolean.FALSE.equals(config.get("proxyBeanMethods"))) {
       beanDef.setAttribute(CONFIGURATION_CLASS_ATTRIBUTE, CONFIGURATION_CLASS_FULL);
    }
-   // 判断是否含下面这写注解@Component（@Configuration @Controller @Service @Repository）、@ComponentScan、@Import、@ImportResource
+   // 判断是否含下面这写注解@Component（@Configuration @Controller @Service @Repository）、@ComponentScan、@Import、@ImportResource 或者 含有带@Bean方法的类
    else if (config != null || isConfigurationCandidate(metadata)) {
       beanDef.setAttribute(CONFIGURATION_CLASS_ATTRIBUTE, CONFIGURATION_CLASS_LITE);
    }
@@ -1413,7 +1413,7 @@ protected final SourceClass doProcessConfigurationClass(
    }
 
    // Process any @Import annotations
-   // 处理类上面的所有@Import注解
+   // 处理类上面的所有@Import注解(包括如果注解中含有@Import注解，这里也会被getImports()解析进去)
    processImports(configClass, sourceClass, getImports(sourceClass), filter, true);
 
    // Process any @ImportResource annotations
@@ -1476,7 +1476,7 @@ private void processMemberClasses(ConfigurationClass configClass, SourceClass so
    if (!memberClasses.isEmpty()) {
       List<SourceClass> candidates = new ArrayList<>(memberClasses.size());
       for (SourceClass memberClass : memberClasses) {
-         // @Configuration @Component（只要是含有@Component注解的--@Controller @Service @Repository @Configuration） @ComponentScan @Import @ImportResource 或者 含有带@Bean的方法
+         // @Configuration @Component（只要是含有@Component注解的--@Controller @Service @Repository @Configuration） @ComponentScan @Import @ImportResource 或者 含有带@Bean方法类
          if (ConfigurationClassUtils.isConfigurationCandidate(memberClass.getMetadata()) &&
                !memberClass.getMetadata().getClassName().equals(configClass.getMetadata().getClassName())) {
             candidates.add(memberClass);
@@ -2030,8 +2030,8 @@ private void loadBeanDefinitionsForConfigurationClass(
       this.importRegistry.removeImportingClass(configClass.getMetadata().getClassName());
       return;
    }
-	 /**
-	  * 该配置类是否是经由@Import注册或注册由于被嵌套（当然该内部类也要求是配置类）在另一个配置类内
+	 /*
+	  * 该配置类是否是经由@Import引入或注册由于被嵌套（当然该内部类也要求是配置类）在另一个配置类内
 	  */
    if (configClass.isImported()) {
       registerBeanDefinitionForImportedConfigurationClass(configClass);

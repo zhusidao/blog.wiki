@@ -1109,6 +1109,9 @@ protected Object applyBeanPostProcessorsBeforeInstantiation(Class<?> beanClass, 
             InstantiationAwareBeanPostProcessor ibp = (InstantiationAwareBeanPostProcessor) bp;
             // 执行postProcessBeforeInstantiation方法，在Bean实例化前操作，
             // 该方法可以返回一个构造方法完成的Bean实例，从而不会继续执行创建Bean实例的“正规的流程”，达到“短路”的效果。
+            // CommonAnnotationBeanPostProcessor不做处理返回为null
+            // InstantiationAwareBeanPostProcessor不做处理返回为null
+            // InstantiationAwareBeanPostProcessorAdapter不做处理返回为null
             Object result = ibp.postProcessBeforeInstantiation(beanClass, beanName);
             if (result != null) {
                 // 如果result不为空，也就是有后置处理器返回了bean实例对象，则会跳过Spring默认的实例化过程

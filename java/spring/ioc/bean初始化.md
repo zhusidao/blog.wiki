@@ -19,10 +19,12 @@ protected Object initializeBean(final String beanName, final Object bean, @Nulla
 
    Object wrappedBean = bean;
    if (mbd == null || !mbd.isSynthetic()) {
+      // 初始化之前的前置处理
       wrappedBean = applyBeanPostProcessorsBeforeInitialization(wrappedBean, beanName);
    }
 
    try {
+      // 执行初始化方法
       invokeInitMethods(beanName, wrappedBean, mbd);
    }
    catch (Throwable ex) {
@@ -31,6 +33,7 @@ protected Object initializeBean(final String beanName, final Object bean, @Nulla
             beanName, "Invocation of init method failed", ex);
    }
    if (mbd == null || !mbd.isSynthetic()) {
+      // 初始化之后的前置处理
       wrappedBean = applyBeanPostProcessorsAfterInitialization(wrappedBean, beanName);
    }
 
