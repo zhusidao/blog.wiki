@@ -1,5 +1,7 @@
 # RequestMappingHandlerMapping
 
+**这里介绍RequestMappingHandlerMapping的初始化流程**
+
 RequestMappingHandlerMapping继承了InitializingBean，所以在初始化之前会调用afterPropertiesSet
 
 RequestMappingHandlerMapping#afterPropertiesSet
@@ -41,7 +43,7 @@ protected void initHandlerMethods() {
          processCandidateBean(beanName);
       }
    }
-   //
+   // 留给子类扩展
    handlerMethodsInitialized(getHandlerMethods());
 }
 ```
@@ -93,11 +95,49 @@ protected void detectHandlerMethods(Object handler) {
       if (logger.isTraceEnabled()) {
          logger.trace(formatMappings(userType, methods));
       }
+      // key为Method， value为RequestMapping中解析出来并封装为RequestMappingInfo对象
       methods.forEach((method, mapping) -> {
+         // 包装为一个可执行的方法
          Method invocableMethod = AopUtils.selectInvocableMethod(method, userType);
+         // 进行注册
          registerHandlerMethod(handler, invocableMethod, mapping);
       });
    }
+}
+```
+
+MethodIntrospector#selectMethods
+
+```java
+public static <T> Map<Method, T> selectMethods(Class<?> targetType, final MetadataLookup<T> metadataLookup) {
+   final Map<Method, T> methodMap = new LinkedHashMap<>();
+   Set<Class<?>> handlerTypes = new LinkedHashSet<>();
+   Class<?> specificHandlerType = null;
+	
+   if (!Proxy.isProxyClass(targetType)) {
+      // 非代理类
+      specificHandlerType = ClassUtils.getUserClass(targetType);
+      handlerTypes.add(specificHandlerType);
+   }
+   // 添加该类上面所有的接口
+   handlerTypes.addAll(ClassUtils.getAllInterfacesForClassAsSet(targetType));
+
+   for (Class<?> currentHandlerType : handlerTypes) {
+      final Class<?> targetClass = (specificHandlerType != null ? specificHandlerType : currentHandlerType);
+
+      ReflectionUtils.doWithMethods(currentHandlerType, method -> {
+         Method specificMethod = ClassUtils.getMostSpecificMethod(method, targetClass);
+         T result = metadataLookup.inspect(specificMethod);
+         if (result != null) {
+            Method bridgedMethod = BridgeMethodResolver.findBridgedMethod(specificMethod);
+            if (bridgedMethod == specificMethod || metadataLookup.inspect(bridgedMethod) == null) {
+               methodMap.put(specificMethod, result);
+            }
+         }
+      }, ReflectionUtils.USER_DECLARED_METHODS);
+   }
+
+   return methodMap;
 }
 ```
 
@@ -186,7 +226,7 @@ RequestMappingInfo.DefaultBuilder#build
 @Override
 @SuppressWarnings("deprecation")
 public RequestMappingInfo build() {
-
+	 // 构造一个PatternsRequestCondition对象
    PatternsRequestCondition patternsCondition = ObjectUtils.isEmpty(this.paths) ? null :
          new PatternsRequestCondition(
                this.paths, this.options.getUrlPathHelper(), this.options.getPathMatcher(),
@@ -210,12 +250,14 @@ public RequestMappingInfo build() {
 }
 ```
 
+RequestMappingInfo.DefaultBuilder#combine
+
 ```java
 @Override
 public RequestMappingInfo combine(RequestMappingInfo other) {
    // 合并名称this.name + # + other.name
    String name = combineNames(other);
-   // ??
+   // 
    PatternsRequestCondition patterns = this.patternsCondition.combine(other.patternsCondition);
    // set.addAll(other.methodsCondition.methods);
    RequestMethodsRequestCondition methods = this.methodsCondition.combine(other.methodsCondition);
@@ -232,5 +274,483 @@ public RequestMappingInfo combine(RequestMappingInfo other) {
 	 // 合并之后创建一个新的对象
    return new RequestMappingInfo(name, patterns,
          methods, params, headers, consumes, produces, custom.getCondition());
+}
+```
+
+RequestMappingHandlerMapping#registerHandlerMethod
+
+```java
+@Override
+protected void registerHandlerMethod(Object handler, Method method, RequestMappingInfo mapping) {
+   super.registerHandlerMethod(handler, method, mapping);
+   updateConsumesCondition(mapping, method);
+}
+```
+
+AbstractHandlerMethodMapping#register
+
+```java
+public void register(T mapping, Object handler, Method method) {
+   // Assert that the handler method is not a suspending one.
+   if (KotlinDetector.isKotlinType(method.getDeclaringClass())) {
+      Class<?>[] parameterTypes = method.getParameterTypes();
+      if ((parameterTypes.length > 0) && "kotlin.coroutines.Continuation".equals(parameterTypes[parameterTypes.length - 1].getName())) {
+         throw new IllegalStateException("Unsupported suspending handler method detected: " + method);
+      }
+   }
+   this.readWriteLock.writeLock().lock();
+   try {
+      HandlerMethod handlerMethod = createHandlerMethod(handler, method);
+      validateMethodMapping(handlerMethod, mapping);
+      this.mappingLookup.put(mapping, handlerMethod);
+			// 获取直接链接
+      List<String> directUrls = getDirectUrls(mapping);
+      for (String url : directUrls) {
+         this.urlLookup.add(url, mapping);
+      }
+
+      String name = null;
+      if (getNamingStrategy() != null) {
+         // 类大写字母 + '#' + 方法名
+         name = getNamingStrategy().getName(handlerMethod, mapping);
+         addMappingName(name, handlerMethod);
+      }
+			// 跨域的处理的解析
+      CorsConfiguration corsConfig = initCorsConfiguration(handler, method, mapping);
+      if (corsConfig != null) {
+         // HandlerMethod对象为key，value为@CrossOrigin配置的跨域参数
+         this.corsLookup.put(handlerMethod, corsConfig);
+      }
+			// RequestMappingInfo对象为key
+      this.registry.put(mapping, new MappingRegistration<>(mapping, handlerMethod, directUrls, name));
+   }
+   finally {
+      this.readWriteLock.writeLock().unlock();
+   }
+}
+```
+
+RequestMappingInfoHandlerMethodMappingNamingStrategy#getName
+
+```java
+@Override
+public String getName(HandlerMethod handlerMethod, RequestMappingInfo mapping) {
+   if (mapping.getName() != null) {
+      return mapping.getName();
+   }
+   StringBuilder sb = new StringBuilder();
+   String simpleTypeName = handlerMethod.getBeanType().getSimpleName();
+   for (int i = 0; i < simpleTypeName.length(); i++) {
+      if (Character.isUpperCase(simpleTypeName.charAt(i))) {
+         // 大写字母就添加到sb
+         sb.append(simpleTypeName.charAt(i));
+      }
+   }
+   // 类大写字母 + '#' + 方法名
+   sb.append(SEPARATOR).append(handlerMethod.getMethod().getName());
+   return sb.toString();
+}
+```
+
+AbstractHandlerMethodMapping#addMappingName
+
+```java
+private void addMappingName(String name, HandlerMethod handlerMethod) {
+   // 获取旧的
+   List<HandlerMethod> oldList = this.nameLookup.get(name);
+   if (oldList == null) {
+      oldList = Collections.emptyList();
+   }
+
+   for (HandlerMethod current : oldList) {
+      if (handlerMethod.equals(current)) {
+         // HandlerMethod存在就跳过
+         return;
+      }
+   }
+	 // 创建一个新的并添加handlerMethod
+   List<HandlerMethod> newList = new ArrayList<>(oldList.size() + 1);
+   newList.addAll(oldList);
+   newList.add(handlerMethod);
+   this.nameLookup.put(name, newList);
+}
+```
+
+RequestMappingHandlerMapping#initCorsConfiguration
+
+```java
+@Override
+protected CorsConfiguration initCorsConfiguration(Object handler, Method method, RequestMappingInfo mappingInfo) {
+   HandlerMethod handlerMethod = createHandlerMethod(handler, method);
+   Class<?> beanType = handlerMethod.getBeanType();
+   // 找到类上面的CrossOrigin注解
+   CrossOrigin typeAnnotation = AnnotatedElementUtils.findMergedAnnotation(beanType, CrossOrigin.class);
+   // 找到method上面的CrossOrigin注解
+   CrossOrigin methodAnnotation = AnnotatedElementUtils.findMergedAnnotation(method, CrossOrigin.class);
+
+   if (typeAnnotation == null && methodAnnotation == null) {
+      return null;
+   }
+
+   CorsConfiguration config = new CorsConfiguration();
+  	// 先解析类上面的
+   updateCorsConfig(config, typeAnnotation);
+   // 再解析方法上的进行覆盖
+   updateCorsConfig(config, methodAnnotation);
+   if (CollectionUtils.isEmpty(config.getAllowedMethods())) {
+      // @CrossOrigin.methods()为空
+      // 将允许跨越的方法默认为@RequestMapping允许的方法
+      for (RequestMethod allowedMethod : mappingInfo.getMethodsCondition().getMethods()) {
+         config.addAllowedMethod(allowedMethod.name());
+      }
+   }
+   // 配置默认参数
+   return config.applyPermitDefaultValues();
+}
+```
+
+RequestMappingHandlerMapping#updateCorsConfig
+
+```java
+private void updateCorsConfig(CorsConfiguration config, @Nullable CrossOrigin annotation) {
+   if (annotation == null) {
+      return;
+   }
+   // 解析origins值
+   for (String origin : annotation.origins()) {
+      config.addAllowedOrigin(resolveCorsAnnotationValue(origin));
+   }
+   // 解析methods值
+   for (RequestMethod method : annotation.methods()) {
+      config.addAllowedMethod(method.name());
+   }
+   // 解析allowedHeaders
+   for (String header : annotation.allowedHeaders()) {
+      config.addAllowedHeader(resolveCorsAnnotationValue(header));
+   }
+   // 解析exposedHeaders
+   for (String header : annotation.exposedHeaders()) {
+      config.addExposedHeader(resolveCorsAnnotationValue(header));
+   }
+	 // 浏览器是否将本域名下的cookie信息携带至跨域服务器中
+   String allowCredentials = resolveCorsAnnotationValue(annotation.allowCredentials());
+   if ("true".equalsIgnoreCase(allowCredentials)) {
+      config.setAllowCredentials(true);
+   }
+   else if ("false".equalsIgnoreCase(allowCredentials)) {
+      config.setAllowCredentials(false);
+   }
+   // 值只能true或者false
+   else if (!allowCredentials.isEmpty()) {
+      throw new IllegalStateException("@CrossOrigin's allowCredentials value must be \"true\", \"false\", " +
+            "or an empty string (\"\"): current value is [" + allowCredentials + "]");
+   }
+	 // Cookie的有效期单位为秒
+   if (annotation.maxAge() >= 0 && config.getMaxAge() == null) {
+      config.setMaxAge(annotation.maxAge());
+   }
+}
+```
+
+RequestMappingHandlerMapping#updateConsumesCondition
+
+```java
+private void updateConsumesCondition(RequestMappingInfo info, Method method) {
+   ConsumesRequestCondition condition = info.getConsumesCondition();
+   if (!condition.isEmpty()) {
+      for (Parameter parameter : method.getParameters()) {
+         // 获取参数上的RequestBody注解
+         MergedAnnotation<RequestBody> annot = MergedAnnotations.from(parameter).get(RequestBody.class);
+         if (annot.isPresent()) {
+            // 存在就设置bodyRequired为RequestBody上的value值
+            condition.setBodyRequired(annot.getBoolean("required"));
+            break;
+         }
+      }
+   }
+}
+```
+
+RequestMappingInfoHandlerMapping#handleMatch
+
+```java
+@Override
+protected void handleMatch(RequestMappingInfo info, String lookupPath, HttpServletRequest request) {
+   // org.springframework.web.servlet.HandlerMapping+".pathWithinHandlerMapping"
+   super.handleMatch(info, lookupPath, request);
+
+   String bestPattern;
+   Map<String, String> uriVariables;
+	 // 获取映射路径
+   Set<String> patterns = info.getPatternsCondition().getPatterns();
+   if (patterns.isEmpty()) {
+        bestPattern = lookupPath;
+      uriVariables = Collections.emptyMap();
+   }
+   else {
+      // 获取首个映射路径
+      bestPattern = patterns.iterator().next();
+      // 可变url转为
+      uriVariables = getPathMatcher().extractUriTemplateVariables(bestPattern, lookupPath);
+   }
+
+   request.setAttribute(BEST_MATCHING_PATTERN_ATTRIBUTE, bestPattern);
+
+   if (isMatrixVariableContentAvailable()) {
+      Map<String, MultiValueMap<String, String>> matrixVars = extractMatrixVariables(request, uriVariables);
+      request.setAttribute(HandlerMapping.MATRIX_VARIABLES_ATTRIBUTE, matrixVars);
+   }
+
+   Map<String, String> decodedUriVariables = getUrlPathHelper().decodePathVariables(request, uriVariables);
+   request.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, decodedUriVariables);
+	 // produces上面的MediaType
+   if (!info.getProducesCondition().getProducibleMediaTypes().isEmpty()) {
+      Set<MediaType> mediaTypes = info.getProducesCondition().getProducibleMediaTypes();
+      // 放入request
+      request.setAttribute(PRODUCIBLE_MEDIA_TYPES_ATTRIBUTE, mediaTypes);
+   }
+}
+```
+
+
+
+**介绍完初始化流程，下面我们介绍何时该bean进行初始化呢？**
+
+1.当没有启用@EnableWebMvc的时候，入下面这段代码
+
+```java
+@Configuration
+@EnableWebMvc
+public class WebConfiguration implements WebMvcConfigurer {
+}
+```
+
+> 没有配置上面这种配置的时候
+
+ DispatcherServlet#initHandlerMappings(context);会去读取DispatcherServlet.properties中的配置好的类并进行初始化
+
+
+
+2.当启动@EnableWebMvc，RequestMappingHandlerMapping配装流程如下（还将介绍主要配置）
+
+```java
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+@Documented
+// 导出DelegatingWebMvcConfiguration该类
+@Import(DelegatingWebMvcConfiguration.class)
+public @interface EnableWebMvc {
+}
+```
+
+DelegatingWebMvcConfiguration
+
+```java
+@Configuration(proxyBeanMethods = false)
+public class DelegatingWebMvcConfiguration extends WebMvcConfigurationSupport {
+   // 方法省略...
+}
+```
+
+WebMvcConfigurationSupport#requestMappingHandlerMapping
+
+```java
+@Bean
+@SuppressWarnings("deprecation")
+public RequestMappingHandlerMapping requestMappingHandlerMapping(
+      @Qualifier("mvcContentNegotiationManager") ContentNegotiationManager contentNegotiationManager,
+      @Qualifier("mvcConversionService") FormattingConversionService conversionService,
+      @Qualifier("mvcResourceUrlProvider") ResourceUrlProvider resourceUrlProvider) {
+	 // new RequestMappingHandlerMapping()
+   RequestMappingHandlerMapping mapping = createRequestMappingHandlerMapping();
+   // 设置order值
+   mapping.setOrder(0);
+   // 设置拦截器
+   mapping.setInterceptors(getInterceptors(conversionService, resourceUrlProvider));
+   mapping.setContentNegotiationManager(contentNegotiationManager);
+   // 设置跨越配置
+   mapping.setCorsConfigurations(getCorsConfigurations());
+	 // 获取PathMatchConfigurer
+   PathMatchConfigurer configurer = getPathMatchConfigurer();
+
+   Boolean useSuffixPatternMatch = configurer.isUseSuffixPatternMatch();
+   if (useSuffixPatternMatch != null) {
+      mapping.setUseSuffixPatternMatch(useSuffixPatternMatch);
+   }
+   Boolean useRegisteredSuffixPatternMatch = configurer.isUseRegisteredSuffixPatternMatch();
+   if (useRegisteredSuffixPatternMatch != null) {
+      mapping.setUseRegisteredSuffixPatternMatch(useRegisteredSuffixPatternMatch);
+   }
+   Boolean useTrailingSlashMatch = configurer.isUseTrailingSlashMatch();
+   if (useTrailingSlashMatch != null) {
+      mapping.setUseTrailingSlashMatch(useTrailingSlashMatch);
+   }
+
+   UrlPathHelper pathHelper = configurer.getUrlPathHelper();
+   if (pathHelper != null) {
+      mapping.setUrlPathHelper(pathHelper);
+   }
+   PathMatcher pathMatcher = configurer.getPathMatcher();
+   if (pathMatcher != null) {
+      mapping.setPathMatcher(pathMatcher);
+   }
+   Map<String, Predicate<Class<?>>> pathPrefixes = configurer.getPathPrefixes();
+   if (pathPrefixes != null) {
+      mapping.setPathPrefixes(pathPrefixes);
+   }
+
+   return mapping;
+}
+```
+
+
+
+**主要配置**
+
+拦截器获取getInterceptors#getInterceptors
+
+```java
+protected final Object[] getInterceptors(
+      FormattingConversionService mvcConversionService,
+      ResourceUrlProvider mvcResourceUrlProvider) {
+   if (this.interceptors == null) {
+      InterceptorRegistry registry = new InterceptorRegistry();
+      // WebMvcConfigurer子类的bean中添加的拦截器
+      addInterceptors(registry);
+      // 添加ConversionServiceExposingInterceptor拦截器
+      registry.addInterceptor(new ConversionServiceExposingInterceptor(mvcConversionService));
+      // 添加ResourceUrlProviderExposingInterceptor拦截器
+      registry.addInterceptor(new ResourceUrlProviderExposingInterceptor(mvcResourceUrlProvider));
+      // 对拦截器根据InterceptorRegistry的order值进行排序并返回
+      this.interceptors = registry.getInterceptors();
+   }
+   return this.interceptors.toArray();
+}
+```
+
+InterceptorRegistry#addInterceptor
+
+```java
+public InterceptorRegistration addInterceptor(HandlerInterceptor interceptor) {
+   // 拦截器被包装为InterceptorRegistration
+   InterceptorRegistration registration = new InterceptorRegistration(interceptor);
+   this.registrations.add(registration);
+   return registration;
+}
+```
+
+**跨域配置**
+
+WebMvcConfigurationSupport#getCorsConfigurations
+
+```java
+protected final Map<String, CorsConfiguration> getCorsConfigurations() {
+   if (this.corsConfigurations == null) {
+      CorsRegistry registry = new CorsRegistry();
+      // WebMvcConfigurer子类的bean中添加的跨域配置
+      addCorsMappings(registry);
+     
+      this.corsConfigurations = registry.getCorsConfigurations();
+   }
+   return this.corsConfigurations;
+}
+```
+
+```java
+public class CorsRegistry {
+
+   private final List<CorsRegistration> registrations = new ArrayList<>();
+
+
+   /**
+    * Enable cross-origin request handling for the specified path pattern.
+    *
+    * <p>Exact path mapping URIs (such as {@code "/admin"}) are supported as
+    * well as Ant-style path patterns (such as {@code "/admin/**"}).
+    *
+    * <p>By default, the {@code CorsConfiguration} for this mapping is
+    * initialized with default values as described in
+    * {@link CorsConfiguration#applyPermitDefaultValues()}.
+    */
+   public CorsRegistration addMapping(String pathPattern) {
+      // 创建CorsRegistration
+      CorsRegistration registration = new CorsRegistration(pathPattern);
+      this.registrations.add(registration);
+      return registration;
+   }
+
+   /**
+    * Return the registered {@link CorsConfiguration} objects,
+    * keyed by path pattern.
+    */
+   protected Map<String, CorsConfiguration> getCorsConfigurations() {
+      Map<String, CorsConfiguration> configs = new LinkedHashMap<>(this.registrations.size());
+      for (CorsRegistration registration : this.registrations) {
+         // key为跨域路径，value为跨域配置信息
+         configs.put(registration.getPathPattern(), registration.getCorsConfiguration());
+      }
+      return configs;
+   }
+
+}
+```
+
+CorsRegistration
+
+```java
+public CorsRegistration(String pathPattern) {
+   this.pathPattern = pathPattern;
+   // Same implicit default values as the @CrossOrigin annotation + allows simple methods
+   // 创建跨域配置并设置默认值
+   this.config = new CorsConfiguration().applyPermitDefaultValues();
+}
+```
+
+CorsRegistration#applyPermitDefaultValues
+
+```java
+public CorsConfiguration applyPermitDefaultValues() {
+   if (this.allowedOrigins == null) {
+      // *
+      this.allowedOrigins = DEFAULT_PERMIT_ALL;
+   }
+   if (this.allowedMethods == null) {
+      // GET HEAD POST
+      this.allowedMethods = DEFAULT_PERMIT_METHODS;
+      // GET HEAD POST
+      this.resolvedMethods = DEFAULT_PERMIT_METHODS
+            .stream().map(HttpMethod::resolve).collect(Collectors.toList());
+   }
+   if (this.allowedHeaders == null) {
+      // *
+      this.allowedHeaders = DEFAULT_PERMIT_ALL;
+   }
+   if (this.maxAge == null) {
+      // session时效性30s
+      this.maxAge = 1800L;
+   }
+   return this;
+}
+```
+
+AbstractHandlerMapping#setCorsConfigurations
+
+```java
+public void setCorsConfigurations(Map<String, CorsConfiguration> corsConfigurations) {
+   Assert.notNull(corsConfigurations, "corsConfigurations must not be null");
+   if (!corsConfigurations.isEmpty()) {
+      UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+      source.setCorsConfigurations(corsConfigurations);
+      // 设置pathMatcher，默认值为new AntPathMatcher()
+      source.setPathMatcher(this.pathMatcher);
+      // 设置urlPathHelper，默认值为new UrlPathHelper()
+      source.setUrlPathHelper(this.urlPathHelper);
+      source.setLookupPathAttributeName(LOOKUP_PATH);
+      // 设置corsConfigurationSource
+      this.corsConfigurationSource = source;
+   }
+   else {
+      this.corsConfigurationSource = null;
+   }
 }
 ```

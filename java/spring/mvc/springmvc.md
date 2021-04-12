@@ -1,3 +1,5 @@
+# spring启动流程
+
 FrameworkServlet#initWebApplicationContext
 
 ```java
@@ -25,6 +27,7 @@ protected WebApplicationContext initWebApplicationContext() {
                // 上下文实例注入没有明确的父 - >设置的根应用上下文（如果有的话;可以为null）作为父
                cwac.setParent(rootContext);
             }
+            // springioc整个流程在这里执行
             configureAndRefreshWebApplicationContext(cwac);
          }
       }
@@ -49,6 +52,7 @@ protected WebApplicationContext initWebApplicationContext() {
       // support or the context injected at construction time had already been
       // refreshed -> trigger initial onRefresh manually here.
       synchronized (this.onRefreshMonitor) {
+         // 
          onRefresh(wac);
       }
    }
@@ -262,6 +266,7 @@ DispatcherServlet#onRefresh
 ```java
 @Override
 protected void onRefresh(ApplicationContext context) {
+   // 执行各种初始化
    initStrategies(context);
 }
 ```

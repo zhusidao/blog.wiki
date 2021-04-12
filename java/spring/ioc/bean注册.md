@@ -754,7 +754,7 @@ protected void invokeBeanFactoryPostProcessors(ConfigurableListableBeanFactory b
    /*
     * getBeanFactoryPostProcessors()方法:
     * 获取通过{@link AbstractApplicationContext#addBeanFactoryPostProcessor(BeanFactoryPostProcessor)}
-    * 方法添加的实现BeanDefinitionRegistryPostProcessor接口和BeanFactoryPostProcessor接口的beanFactory处理器类
+    * 方法添加的实现BeanDefinitiopostProcessBeanFactoryinvokeBeanFactoryPostProcessorsnRegistryPostProcessor接口和BeanFactoryPostProcessor接口的beanFactory处理器类
     *
     * 注意: 如果是自定义的添加@Component注解的,此处是获取不到的, 后面Spring会自动去扫描
     *       如果此处存在自定义的类,则会在ConfigurationClassPostProcessor#processConfigBeanDefinitions()方法之前执行
@@ -997,45 +997,46 @@ private static void invokeBeanFactoryPostProcessors(
 }
 ```
 
-这里先对BeanFactoryPostProcessor做一个简单的总结：
-
-#### BeanFactoryPostProcessor
-
-  BeanFactoryPostProcessor是Spring中一个重要的接口，依赖该接口可以实现对Spring中bean工厂中的beandefinition（未实例化）数据属性的修改。接口定义如下：
-
-```java
-public interface BeanFactoryPostProcessor {
-    //在初始化之后修改应用程序上下文的内部bean工厂。所有bean定义都已加载，实例化bean之前，可以覆盖或添加属性
-    void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException;
-}
-```
-
-官方文档对接口的说明如下：
-
-- 允许自定义修改应用程序上下文（容器）的未实例化bean的定义，修改上下文的底层bean工厂的bean属性值。
-- 应用程序上下文可以在其bean定义中自动检测BeanFactoryPostProcessor bean，并在创建任何其他bean之前应用它们。
-- BeanFactoryPostProcessor可以与bean定义交互并修改bean定义，但从不与bean实例交互。这样做可能会导致过早的bean实例化，破坏容器并导致意外的副作用。如果需要bean实例交互，考虑实BeanPostProcessor。
-
-也就是说这个接口的作用是在容器中的bean实例化之前，对加载进容器的bean进行一些属性的修改。
-
-#### BeanDefinitionRegistryPostProcessor
-
-  BeanFactoryPostProcessor接口有一个子接口BeanDefinitionRegistryPostProcessor，BeanDefinitionRegistryPostProcessor实现了BeanFactoryPostProcessor，同时扩展了这个接口，其定义如下：
-
-```java
-public interface BeanDefinitionRegistryPostProcessor extends BeanFactoryPostProcessor { 
-	  //在应用程序上下文中的bean注册器实例化之后可以对其进行修改，这可以向bean注册器中添加更多的bean定义 
-    void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) throws BeansException; 
-}
-```
-
- 官方文档对于这个接口的说明如下：
-
-- 扩展了标准BeanFactoryPostProcessor SPI，允许在常规BeanFactoryPostProcessor postProcessBeanFactory方法执行之前向容器中注册更多的bean定义。特别是，BeanDefinitionRegistryPostProcessor可以注册更多的bean定义，这些定义反过来又定义了BeanFactoryPostProcessor实例。
-
- BeanDefinitionRegistryPostProcessor作为BeanFactoryPostProcessor的子接口，其postProcessBeanDefinitionRegistry方法会在所有BeanFactoryPostProcessor post-processing前执行。因此
-
- BeanDefinitionRegistryPostProcessor这个接口用于向容器中注册bean定义。
+> 这里先对BeanFactoryPostProcessor做一个简单的总结：
+>
+> #### BeanFactoryPostProcessor
+>
+>   BeanFactoryPostProcessor是Spring中一个重要的接口，依赖该接口可以实现对Spring中bean工厂中的beandefinition（未实例化）数据属性的修改。接口定义如下：
+>
+> ```java
+> public interface BeanFactoryPostProcessor {
+>     //在初始化之后修改应用程序上下文的内部bean工厂。所有bean定义都已加载，实例化bean之前，可以覆盖或添加属性
+>     void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException;
+> }
+> ```
+>
+> 官方文档对接口的说明如下：
+>
+> - 允许自定义修改应用程序上下文（容器）的未实例化bean的定义，修改上下文的底层bean工厂的bean属性值。
+> - 应用程序上下文可以在其bean定义中自动检测BeanFactoryPostProcessor bean，并在创建任何其他bean之前应用它们。
+> - BeanFactoryPostProcessor可以与bean定义交互并修改bean定义，但从不与bean实例交互。这样做可能会导致过早的bean实例化，破坏容器并导致意外的副作用。如果需要bean实例交互，考虑实BeanPostProcessor。
+>
+> 也就是说这个接口的作用是在容器中的bean实例化之前，对加载进容器的bean进行一些属性的修改。
+>
+> #### BeanDefinitionRegistryPostProcessor
+>
+>   BeanFactoryPostProcessor接口有一个子接口BeanDefinitionRegistryPostProcessor，BeanDefinitionRegistryPostProcessor实现了BeanFactoryPostProcessor，同时扩展了这个接口，其定义如下：
+>
+> ```java
+> public interface BeanDefinitionRegistryPostProcessor extends BeanFactoryPostProcessor { 
+> 	  //在应用程序上下文中的bean注册器实例化之后可以对其进行修改，这可以向bean注册器中添加更多的bean定义 
+>     void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) throws BeansException; 
+> }
+> ```
+>
+>  官方文档对于这个接口的说明如下：
+>
+> - 扩展了标准BeanFactoryPostProcessor SPI，允许在常规BeanFactoryPostProcessor postProcessBeanFactory方法执行之前向容器中注册更多的bean定义。特别是，BeanDefinitionRegistryPostProcessor可以注册更多的bean定义，这些定义反过来又定义了BeanFactoryPostProcessor实例。
+>
+>  BeanDefinitionRegistryPostProcessor作为BeanFactoryPostProcessor的子接口，其postProcessBeanDefinitionRegistry方法会在所有BeanFactoryPostProcessor post-processing前执行。因此
+>
+>  BeanDefinitionRegistryPostProcessor这个接口用于向容器中注册bean定义。
+>
 
 
 
@@ -1325,6 +1326,7 @@ protected void processConfigurationClass(ConfigurationClass configClass, Predica
          if (existingClass.isImported()) {
             existingClass.mergeImportedBy(configClass);
          }
+         // 注册过了就跳过
          // Otherwise ignore new imported config class; existing non-imported class overrides it.
          return;
       }
@@ -1468,6 +1470,7 @@ protected final SourceClass doProcessConfigurationClass(
 ```java
 /**
  * @Configuration @Component（只要是含有@Component注解的--@Controller @Service @Repository @Configuration） @ComponentScan @Import @ImportResource，也就是说如果配置类上含有上面的其中的一个注解就会递归就行处理
+ * 这里其实没有内部类进行注册
  */
 private void processMemberClasses(ConfigurationClass configClass, SourceClass sourceClass,
       Predicate<String> filter) throws IOException {
@@ -1476,7 +1479,7 @@ private void processMemberClasses(ConfigurationClass configClass, SourceClass so
    if (!memberClasses.isEmpty()) {
       List<SourceClass> candidates = new ArrayList<>(memberClasses.size());
       for (SourceClass memberClass : memberClasses) {
-         // @Configuration @Component（只要是含有@Component注解的--@Controller @Service @Repository @Configuration） @ComponentScan @Import @ImportResource 或者 含有带@Bean方法类
+         // @Configuration @Component（只要是含有@Component注解的--@Controller @Service @Repository @Configuration） @ComponentScan @Import @ImportResource 或者 含有带@Bean方法类(调用出不含这个条件)
          if (ConfigurationClassUtils.isConfigurationCandidate(memberClass.getMetadata()) &&
                !memberClass.getMetadata().getClassName().equals(configClass.getMetadata().getClassName())) {
             candidates.add(memberClass);
@@ -1802,6 +1805,7 @@ private void processImports(ConfigurationClass configClass, SourceClass currentS
                // Candidate class is an ImportBeanDefinitionRegistrar ->
                // delegate to it to register additional bean definitions
                Class<?> candidateClass = candidate.loadClass();
+               // 直接进行实例化
                ImportBeanDefinitionRegistrar registrar =
                      ParserStrategyUtils.instantiateClass(candidateClass, ImportBeanDefinitionRegistrar.class,
                            this.environment, this.resourceLoader, this.registry);
@@ -1812,7 +1816,7 @@ private void processImports(ConfigurationClass configClass, SourceClass currentS
                // Candidate class not an ImportSelector or ImportBeanDefinitionRegistrar ->
                // process it as an @Configuration class
                // 候选者类没有继承ImportSelector或ImportBeanDefinitionRegistrar
-               // 用imports来记录导入的
+               // 用key-value的形式记录@Import的数据
                this.importStack.registerImport(
                      currentSourceClass.getMetadata(), candidate.getMetadata().getClassName());
                // 调用processConfigurationClass进行配置类的处理操作
@@ -1839,7 +1843,7 @@ ParserStrategyUtils#instantiateClass
 
 ```java
 /**
- * 类进行初始化
+ * 类实例化
  */
 static <T> T instantiateClass(Class<?> clazz, Class<T> assignableTo, Environment environment,
       ResourceLoader resourceLoader, BeanDefinitionRegistry registry) {
@@ -1929,7 +1933,7 @@ private Set<MethodMetadata> retrieveBeanMethodMetadata(SourceClass sourceClass) 
 
 > 总结：整个processConfigurationClass方法
 >
-> a）该方法首先判断是否有Component注解。如果有，则调用processMemberClasses方法。
+> a）该方法首先判断是否有Component注解。如果有，则调用processMemberClasses处理内部类。
 >
 > b）接着处理PropertySource 注解配置
 >
@@ -1997,7 +2001,7 @@ public void validate(ProblemReporter problemReporter) {
 }
 ```
 
-接着看加载@Bean定义ConfigurationClassBeanDefinitionReader#loadBeanDefinitions
+接着看加载Bean定义ConfigurationClassBeanDefinitionReader#loadBeanDefinitions
 
 ```java
 public void loadBeanDefinitions(Set<ConfigurationClass> configurationModel) {
@@ -2031,7 +2035,7 @@ private void loadBeanDefinitionsForConfigurationClass(
       return;
    }
 	 /*
-	  * 该配置类是否是经由@Import引入或注册由于被嵌套（当然该内部类也要求是配置类）在另一个配置类内
+	  * 该配置类是否是经由@Import引入或注册由于被嵌套（该内部类也要求是配置类）在另一个配置类内
 	  */
    if (configClass.isImported()) {
       registerBeanDefinitionForImportedConfigurationClass(configClass);
@@ -2205,6 +2209,44 @@ private void loadBeanDefinitionsFromRegistrars(Map<ImportBeanDefinitionRegistrar
          registrar.registerBeanDefinitions(metadata, this.registry, this.importBeanNameGenerator));
 }
 ```
+
+> 这里我们可以总结下ImportBeanDefinitionRegistrar的用法，通过实现ImportBeanDefinitionRegistrar去自定义bean注册，
+>
+> 先来看下接口
+>
+> ```java
+> public interface ImportBeanDefinitionRegistrar {
+> 
+>   // 如果@Import上面的类为ImportBeanDefinitionRegistrar类型，那么bean在注册的过程中会执行该方法
+> 	default void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry,
+> 			BeanNameGenerator importBeanNameGenerator) {
+> 
+> 		registerBeanDefinitions(importingClassMetadata, registry);
+> 	}
+> 
+> 	default void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
+> 	}
+> 
+> }
+> ```
+>
+> 使用实例如下
+>
+> ```java
+>   @Override
+>   public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata, BeanDefinitionRegistry registry) {
+>     AnnotationAttributes mapperScanAttrs = AnnotationAttributes
+>         .fromMap(importingClassMetadata.getAnnotationAttributes(MapperScan.class.getName()));
+>     BeanDefinitionBuilder builder = BeanDefinitionBuilder.genericBeanDefinition(MapperScannerConfigurer.class);
+>     builder.addPropertyValue("processPropertyPlaceHolders", true);
+> 
+>     Class<? extends Annotation> annotationClass = mapperScanAttrs.getClass("annotationClass");
+>     if (!Annotation.class.equals(annotationClass)) {
+>       builder.addPropertyValue("annotationClass", annotationClass);
+>     }
+>     registry.registerBeanDefinition(beanName, builder.getBeanDefinition());
+>   }
+> ```
 
 到这里一件介绍bean的注册流程，接下来的内容会在下一篇就继续讲到
 
