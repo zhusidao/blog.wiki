@@ -129,7 +129,7 @@ private static int ctlOf(int rs, int wc) { return rs | wc; }
 
 **状态流转图**
 
-![ThreadPoolExecutor-状态图](../../images/ThreadPoolExecutor-状态图.png)
+![ThreadPoolExecutor-状态图](./images/ThreadPoolExecutor-状态图.png)
 
  
 
