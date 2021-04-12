@@ -129,13 +129,15 @@ private static int ctlOf(int rs, int wc) { return rs | wc; }
 
 **状态流转图**
 
-![ThreadPoolExecutor-状态图](/Users/zhusidao/Documents/wiki/zhusidao.github.io.wiki/images/ThreadPoolExecutor-状态图.png)
+![ThreadPoolExecutor-状态图](../../images/ThreadPoolExecutor-状态图.png)
 
  
 
+12
+
 在进行源码分析之前，我们先来看看代码**整体执行流程**
 
-![ThreadPoolExecutor-执行流程](/Users/zhusidao/Documents/wiki/zhusidao.github.io.wiki/images/ThreadPoolExecutor-执行流程.png)
+![ThreadPoolExecutor-执行流程](../../images/ThreadPoolExecutor-执行流程.png)
 
 1.当有新的任务来的时候，直接创建新的去执行，如果不超过核心
 
