@@ -133,7 +133,7 @@ private static int ctlOf(int rs, int wc) { return rs | wc; }
 
  
 
-12
+
 
 在进行源码分析之前，我们先来看看代码**整体执行流程**
 
