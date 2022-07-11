@@ -1,4 +1,4 @@
-jdk
+jdk相关源码分析
 
 > [ReentrantLock](https://github.com/zhusidao/blog/blob/master/java/juc/ReentrantLock.md)
 
@@ -14,10 +14,12 @@ jdk
 
 > [hashmap](https://github.com/zhusidao/blog/blob/master/java/jdk/hashmap.md)
 
-mybatis
+mybatis相关源码分析
 
-[select](https://github.com/zhusidao/blog/blob/master/java/mybatis/select%E6%BA%90%E7%A0%81.md)
+> [select](https://github.com/zhusidao/blog/blob/master/java/mybatis/select%E6%BA%90%E7%A0%81.md)
 
-[update](https://github.com/zhusidao/blog/blob/master/java/mybatis/update%E6%BA%90%E7%A0%81.md)
+> [update](https://github.com/zhusidao/blog/blob/master/java/mybatis/update%E6%BA%90%E7%A0%81.md)
 
-spring
+spring IOC[bean注册](https://github.com/zhusidao/blog/blob/master/java/spring/ioc/bean%E6%B3%A8%E5%86%8C.md)
+
+
