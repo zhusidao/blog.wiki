@@ -47,6 +47,3 @@ SpringMVC
 SpringSession
 
 > [SpringSession](https://github.com/zhusidao/blog/blob/master/java/spring/session/session.md)
-
-SpringSecurity
-
